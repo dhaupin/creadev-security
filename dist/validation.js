@@ -44,6 +44,7 @@ const INVALID_BRANCH_PATTERNS = [
     /^-/, // Starts with dash
     /\/\//, // Double slashes
     /\.lock$/, // Ends with .lock
+    /\.$/, // Ends with dot
     /@\{/, // Git reflog syntax
     /[\x00-\x1f\x7f]/, // Control characters
     /[\s~^:?*\[\]\\]/, // Special characters
@@ -75,6 +76,7 @@ const INVALID_PATH_PATTERNS = [
     /\.\./, // Path traversal
     /^\//, // Absolute paths
     /\/\//, // Double slashes
+    /%(?:2e|2f|5c|00)/i, // Percent-encoded traversal, separators, or null
     /\x00/, // Null byte injection
     /[\x00-\x1f\x7f]/, // Control characters
 ];

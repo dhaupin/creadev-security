@@ -45,7 +45,17 @@ export class RateLimiter {
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: RateLimitOptions) {
-    this.options = { ...options, cleanupIntervalMs: options.cleanupIntervalMs ?? 60000 };
+    if (!Number.isFinite(options.maxRequests) || options.maxRequests < 0) {
+      throw new RangeError('maxRequests must be >= 0');
+    }
+    if (!Number.isFinite(options.windowMs) || options.windowMs <= 0) {
+      throw new RangeError('windowMs must be > 0');
+    }
+    const cleanupIntervalMs = options.cleanupIntervalMs ?? 60000;
+    if (!Number.isFinite(cleanupIntervalMs) || cleanupIntervalMs <= 0) {
+      throw new RangeError('cleanupIntervalMs must be > 0');
+    }
+    this.options = { ...options, cleanupIntervalMs };
     this.startCleanup();
   }
 
@@ -58,6 +68,8 @@ export class RateLimiter {
         }
       }
     }, this.options.cleanupIntervalMs ?? 60000);
+    // Node timers keep the event loop alive; do not pin a CLI/server process.
+    (this.cleanupTimer as unknown as { unref?: () => void }).unref?.();
   }
 
   /** Stop cleanup timer and clear all limits */
@@ -75,9 +87,18 @@ export class RateLimiter {
     const compositeKey = endpointId ? `${endpointId}:${key}` : key;
     const entry = this.limits.get(compositeKey);
 
-    // No existing record - allow
+    // No existing record - allow unless the limit is zero
     if (!entry) {
       const resetAt = now + this.options.windowMs;
+      if (this.options.maxRequests <= 0) {
+        this.limits.set(compositeKey, { count: 0, resetAt });
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfter: Math.ceil((resetAt - now) / 1000),
+          resetAt,
+        };
+      }
       this.limits.set(compositeKey, { count: 1, resetAt });
       return {
         allowed: true,
@@ -169,13 +190,18 @@ export function throttle<T extends AnyFn>(fn: T, waitMs = 0) {
   let lastArgs: Parameters<T> | undefined;
 
   const throttled = (...args: Parameters<T>) => {
-    lastArgs = args;
     if (!t) {
       fn(...args);
       t = setTimeout(() => {
         t = undefined;
-        if (lastArgs) fn(...lastArgs);
+        if (lastArgs) {
+          const pending = lastArgs;
+          lastArgs = undefined;
+          fn(...pending);
+        }
       }, waitMs);
+    } else {
+      lastArgs = args;
     }
   };
 
@@ -196,12 +222,17 @@ export function rafThrottle<T extends AnyFn>(fn: T) {
   let queued = false;
   let lastArgs: Parameters<T> | undefined;
 
+  const schedule = (cb: (time: number) => void) =>
+    typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(cb)
+      : setTimeout(() => cb(Date.now()), 16);
+
   const raf = () => {
     if (!queued) return;
     queued = false;
     running = true;
     fn(...lastArgs!);
-    requestAnimationFrame(() => {
+    schedule(() => {
       running = false;
       if (queued) raf();
     });
@@ -212,6 +243,7 @@ export function rafThrottle<T extends AnyFn>(fn: T) {
     if (running) {
       queued = true;
     } else {
+      queued = true;
       raf();
     }
   };

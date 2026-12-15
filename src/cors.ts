@@ -112,9 +112,10 @@ export function buildCorsHeaders(
     };
   }
   
-  // Origin not allowed - block via 'null' origin
-  return {
-    ...defaultHeaders,
-    'Access-Control-Allow-Origin': 'null',
-  };
+  // Origin not allowed - omit the CORS origin header entirely.
+  // Returning the literal 'null' would let sandboxed iframes (origin "null")
+  // read the response; omitting the header makes the browser block the read.
+  const rest = { ...defaultHeaders };
+  delete rest['Access-Control-Allow-Origin'];
+  return rest;
 }

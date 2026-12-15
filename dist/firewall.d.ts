@@ -106,9 +106,17 @@ export declare function sanitizeText(input: string): string;
 export declare function sanitizeHtml(input: string, dompurify?: {
     sanitize: (html: string, config?: object) => string;
 }, config?: object): string;
-/** Sanitize URL - encode dangerous protocols */
-export declare function sanitizeUrl(input: string): string;
-/** Sanitize filename - strip dangerous chars */
+/**
+ * Sanitize URL - allow http(s)/mailto/tel and relative paths; reject the rest.
+ * Returns null for javascript:, data:, vbscript:, file:, and protocol-relative
+ * URLs so a caller cannot turn a rejected value back into a live link.
+ */
+export declare function sanitizeUrl(input: string): string | null;
+/**
+ * Sanitize filename - keep only the basename and a conservative character set.
+ * Path components, leading dots, traversal sequences, and control chars are
+ * removed; whitespace becomes a hyphen.
+ */
 export declare function sanitizeFilename(input: string): string;
 /** Sanitize JSON string */
 export declare function sanitizeJson(input: string): string;
@@ -119,6 +127,8 @@ export declare function sanitize(input: string, type: InputType, dompurify?: {
 export interface FirewallInstance {
     process(input: string, options?: {
         type?: InputType;
+        maxLength?: number;
+        area?: string;
     }): FirewallResult;
     isSafe(input: string): boolean;
     addPattern?(pattern: CustomPattern): void;
