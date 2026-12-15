@@ -83,5 +83,9 @@ export declare function getCsp(options?: {
 /**
  * Get real client IP from proxy headers.
  * Accepts Headers object or plain record of header name -> value.
+ *
+ * Trust boundary: these headers are client-controlled unless the app sits
+ * behind a proxy that overwrites them (Cloudflare sets CF-Connecting-IP).
+ * Do not use the result for authorization without that guarantee.
  */
 export declare function getClientIP(headers: Headers | Record<string, string>): string | null;

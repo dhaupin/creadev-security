@@ -132,34 +132,62 @@ export function sanitizeHtml(input, dompurify, config) {
     if (dompurify) {
         return dompurify.sanitize(input, { ...config, RETURN_TRUSTED_TYPE: false });
     }
-    // Fallback: basic tag stripping if no DOMPurify
-    return input
-        .replace(/<script\b[^<]*(?:<(?:\/script)|>)/gi, '')
-        .replace(/<iframe\b[^<]*(?:<(?:\/iframe)|>)/gi, '')
-        .replace(/javascript:/gi, '')
-        .replace(/on\w+\s*=/gi, '');
+    // Fallback only: DOMPurify is required for untrusted HTML. Remove the
+    // obvious vectors so a missing dependency fails closed for scripts/handlers.
+    return sanitizeText(input)
+        .replace(/<\s*(script|iframe|object|embed|style|link|meta)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+        .replace(/<\s*(script|iframe|object|embed|style|link|meta)\b[^>]*\/?\s*>/gi, '')
+        .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/\s(href|src)\s*=\s*(?:"[^"]*(?:javascript|data|vbscript):[^"]*"|'[^']*(?:javascript|data|vbscript):[^']*'|[^\s>]+)/gi, ' $1="#"')
+        .replace(/javascript:/gi, '');
 }
-/** Sanitize URL - encode dangerous protocols */
+const SAFE_URL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+/**
+ * Sanitize URL - allow http(s)/mailto/tel and relative paths; reject the rest.
+ * Returns null for javascript:, data:, vbscript:, file:, and protocol-relative
+ * URLs so a caller cannot turn a rejected value back into a live link.
+ */
 export function sanitizeUrl(input) {
-    try {
-        const url = new URL(input);
-        if (url.protocol === 'javascript:' || url.protocol === 'data:') {
-            return encodeURI(input);
+    if (typeof input !== 'string')
+        return null;
+    const value = input.trim();
+    if (!value || value.startsWith('//'))
+        return null;
+    // Strip ASCII whitespace/control before the scheme check: browsers treat
+    // "java\nscript:" as javascript:, so a padded scheme must not fall through
+    // as a relative URL.
+    const compact = value.replace(/[\x00-\x20\x7f]/g, '');
+    if (!compact || compact.startsWith('//'))
+        return null;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(compact)) {
+        try {
+            const url = new URL(compact);
+            return SAFE_URL_PROTOCOLS.has(url.protocol) ? url.toString() : null;
         }
-        return input;
+        catch {
+            return null;
+        }
     }
-    catch {
-        // Not a URL, encode it
-        return encodeURI(input);
-    }
+    return value;
 }
-/** Sanitize filename - strip dangerous chars */
+/**
+ * Sanitize filename - keep only the basename and a conservative character set.
+ * Path components, leading dots, traversal sequences, and control chars are
+ * removed; whitespace becomes a hyphen.
+ */
 export function sanitizeFilename(input) {
-    return input
-        .replace(/[\\/]/g, '/')
+    if (typeof input !== 'string')
+        return '';
+    const base = input.replace(/\\/g, '/').split('/').pop() ?? '';
+    const cleaned = base
         .replace(/\.\.+/g, '.')
+        .replace(/^\.+/, '')
         .replace(/[\x00-\x1f\x7f]/g, '')
+        .replace(/\s+/g, '-')
+        .replace(/[^A-Za-z0-9._-]/g, '')
+        .replace(/^[-.]+|[-.]+$/g, '')
         .slice(0, 255);
+    return cleaned === '.' || cleaned === '..' ? '' : cleaned;
 }
 /** Sanitize JSON string */
 export function sanitizeJson(input) {
@@ -177,7 +205,7 @@ export function sanitize(input, type, dompurify, config) {
         case 'html':
             return sanitizeHtml(input, dompurify, config);
         case 'url':
-            return sanitizeUrl(input);
+            return sanitizeUrl(input) ?? '';
         case 'filename':
             return sanitizeFilename(input);
         case 'json':
@@ -212,25 +240,26 @@ export function createFirewall(config = {}) {
     const instance = {
         /** Process input and return result */
         process(input, options) {
-            const { type = 'text' } = options ?? {};
+            const { type = 'text', maxLength = maxInputLength, area } = options ?? {};
             const startTime = Date.now();
             const rawInput = input;
             // Check whitelist
-            if (whitelist.some((w) => rawInput.includes(w))) {
-                return { safe: true, original: rawInput, sanitized: rawInput, threats: [], firewallEnabled: true, whitelisted: true, action: 'allowed', meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false } };
+            // Exact match only; see the default firewall note.
+            if (whitelist.some((w) => rawInput === w)) {
+                return { safe: true, original: rawInput, sanitized: rawInput, threats: [], firewallEnabled: true, whitelisted: true, action: 'allowed', meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false, area } };
             }
             // Check length
-            if (rawInput.length > maxInputLength) {
-                log('medium', `Input exceeds max length: ${rawInput.length} > ${maxInputLength}`);
+            if (rawInput.length > maxLength) {
+                log('medium', `Input exceeds max length: ${rawInput.length} > ${maxLength}`);
                 return {
                     safe: false,
                     original: rawInput,
-                    sanitized: rawInput.slice(0, maxInputLength),
+                    sanitized: rawInput.slice(0, maxLength),
                     threats: [{ category: 'overflow', level: 'medium', pattern: '.{10000,}', description: 'Excessive length' }],
                     firewallEnabled: true,
                     whitelisted: false,
                     action: 'blocked',
-                    meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: maxInputLength, truncated: true },
+                    meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: maxLength, truncated: true, area },
                 };
             }
             // Detect threats
@@ -245,11 +274,11 @@ export function createFirewall(config = {}) {
             }
             // No threats - allow
             if (threats.length === 0) {
-                return { safe: true, original: rawInput, sanitized: rawInput, threats: [], firewallEnabled: true, whitelisted: false, action: 'allowed', meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false } };
+                return { safe: true, original: rawInput, sanitized: rawInput, threats: [], firewallEnabled: true, whitelisted: false, action: 'allowed', meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false, area } };
             }
             // Action based on config
             if (threatAction === 'block' || (threatAction === 'sanitize' && hasCritical)) {
-                return { safe: false, original: rawInput, sanitized: rawInput, threats, firewallEnabled: true, whitelisted: false, action: 'blocked', meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false } };
+                return { safe: false, original: rawInput, sanitized: rawInput, threats, firewallEnabled: true, whitelisted: false, action: 'blocked', meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false, area } };
             }
             // Log only - allow but log threats
             if (threatAction === 'log') {
@@ -262,7 +291,7 @@ export function createFirewall(config = {}) {
                     firewallEnabled: true,
                     whitelisted: false,
                     action: logAction,
-                    meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false },
+                    meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false, area },
                 };
             }
             // Sanitize or allow
@@ -275,7 +304,7 @@ export function createFirewall(config = {}) {
                 firewallEnabled: true,
                 whitelisted: false,
                 action: threatAction === 'sanitize' ? 'sanitized' : 'allowed',
-                meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: sanitized.length, truncated: false },
+                meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: sanitized.length, truncated: false, area },
             };
         },
         /** Quick check if input is safe */
@@ -310,9 +339,12 @@ export const secureValidators = {
     /** Validate and sanitize URL */
     url(input) {
         const sanitized = sanitizeText(input).slice(0, 2048);
+        const safe = sanitizeUrl(sanitized);
+        if (!safe)
+            return { valid: false, value: '' };
         try {
-            const url = new URL(sanitized);
-            return { valid: sanitized !== '' && url.protocol !== 'javascript:', value: sanitized };
+            const url = new URL(safe);
+            return { valid: SAFE_URL_PROTOCOLS.has(url.protocol), value: safe };
         }
         catch {
             return { valid: false, value: '' };
@@ -321,8 +353,7 @@ export const secureValidators = {
     /** Validate and sanitize filename */
     filename(input) {
         const sanitized = sanitizeFilename(input).slice(0, 255);
-        const valid = sanitized.length > 0 && !sanitized.includes('/');
-        return { valid, value: sanitized };
+        return { valid: sanitized.length > 0, value: sanitized };
     },
     /** Validate UUID format */
     uuid(input) {
@@ -349,92 +380,14 @@ export const firewall = {
      * Detects threats, sanitizes content, and validates format.
      */
     process(input, options = {}) {
-        const { type = 'text', maxLength = 50000, area } = options;
+        // Reuse createFirewall so the default instance cannot drift from the
+        // configurable one. getFirewallConfig() is read per call so setConfig()
+        // takes effect immediately.
         const rawInput = typeof input === 'string' ? input : String(input ?? '');
-        const startTime = Date.now();
-        const truncated = rawInput.length > maxLength;
-        // Check if disabled (via config if set)
-        const config = getFirewallConfig();
-        if (!config.enabled) {
-            return {
-                safe: true,
-                original: rawInput,
-                sanitized: rawInput,
-                threats: [],
-                firewallEnabled: false,
-                whitelisted: false,
-                action: 'allowed',
-                meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated, area },
-            };
-        }
-        // Check whitelist
-        const whitelisted = config.whitelist?.some((w) => rawInput.includes(w)) ?? false;
-        if (whitelisted) {
-            return {
-                safe: true,
-                original: rawInput,
-                sanitized: rawInput,
-                threats: [],
-                firewallEnabled: true,
-                whitelisted: true,
-                action: 'allowed',
-                meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated, area },
-            };
-        }
-        // Check length
-        if (truncated) {
-            return {
-                safe: false,
-                original: rawInput,
-                sanitized: rawInput.slice(0, maxLength),
-                threats: [{ category: 'overflow', level: 'medium', pattern: '.{50000,}', description: 'Excessive length', matched: rawInput.slice(maxLength) }],
-                firewallEnabled: true,
-                whitelisted: false,
-                action: 'blocked',
-                meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: maxLength, truncated: true, area },
-            };
-        }
-        // Detect threats
-        const threats = detectThreats(rawInput, DEFAULT_PATTERNS);
-        const hasCritical = threats.some((t) => t.level === 'critical' || t.level === 'high');
-        // No threats - allow
-        if (threats.length === 0) {
-            return {
-                safe: true,
-                original: rawInput,
-                sanitized: rawInput,
-                threats: [],
-                firewallEnabled: true,
-                whitelisted: false,
-                action: 'allowed',
-                meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false, area },
-            };
-        }
-        // Action based on config
-        if (config.threatAction === 'block' || config.threatAction === 'sanitize') {
-            return {
-                safe: false,
-                original: rawInput,
-                sanitized: rawInput,
-                threats,
-                firewallEnabled: true,
-                whitelisted: false,
-                action: 'blocked',
-                meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false, area },
-            };
-        }
-        // Log only - sanitize
-        const sanitized = sanitize(rawInput, type);
-        return {
-            safe: !hasCritical,
-            original: rawInput,
-            sanitized,
-            threats,
-            firewallEnabled: true,
-            whitelisted: false,
-            action: 'sanitized',
-            meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: sanitized.length, truncated: false, area },
-        };
+        const result = createFirewall(getFirewallConfig()).process(rawInput, options);
+        if (options.area)
+            result.meta.area = options.area;
+        return result;
     },
     /** Quick check if input is safe */
     isSafe(input) {

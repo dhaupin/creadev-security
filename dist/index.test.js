@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { RateLimiter, sanitizePath, sanitizeRepoName, createWaf, firewall, secureValidators, securityConfig, isAreaActive, createFirewall } from '../src/index';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { RateLimiter, sanitizePath, sanitizeRepoName, sanitizeUrl, sanitizeFilename, sanitizeHtml, sanitizeInput, createWaf, firewall, secureValidators, securityConfig, isAreaActive, createFirewall, buildCorsHeaders, throttle, rafThrottle, validateFilePath, getCsp, } from '../src/index';
 describe('RateLimiter', () => {
     let limiter;
     beforeEach(() => {
@@ -203,13 +203,133 @@ describe('createFirewall custom', () => {
         expect(r.action).toBe('log'); // logs attack instead of blocking
     });
     it('supports whitelist', () => {
-        const fw = createFirewall({ whitelist: ['allowed'] });
+        const fw = createFirewall({ whitelist: ['allowed content'] });
         const r = fw.process('allowed content', { type: 'text' });
         expect(r.whitelisted).toBe(true);
+    });
+    it('does not whitelist a substring', () => {
+        const fw = createFirewall({ whitelist: ['allowed'] });
+        const r = fw.process('allowed<script>alert(1)</script>', { type: 'text' });
+        expect(r.whitelisted).toBe(false);
+        expect(r.safe).toBe(false);
     });
     it('has isSafe method', () => {
         const fw = createFirewall({});
         expect(fw.isSafe('hello')).toBe(true);
         expect(fw.isSafe('<script>')).toBe(false);
+    });
+});
+describe('security regressions', () => {
+    it('blocks dangerous URL protocols', () => {
+        expect(sanitizeUrl('javascript:alert(1)')).toBeNull();
+        expect(sanitizeUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+        expect(sanitizeUrl('vbscript:msgbox(1)')).toBeNull();
+        expect(sanitizeUrl('//evil.example')).toBeNull();
+        expect(sanitizeUrl('java\nscript:alert(1)')).toBeNull();
+        expect(sanitizeUrl('/\t/evil.example')).toBeNull();
+        expect(sanitizeUrl('https://example.com/a')).toBe('https://example.com/a');
+        expect(sanitizeUrl('/relative/path')).toBe('/relative/path');
+        expect(sanitizeUrl('mailto:test@example.com')).toBe('mailto:test@example.com');
+    });
+    it('keeps only the basename of filenames', () => {
+        expect(sanitizeFilename('my file.txt')).toBe('my-file.txt');
+        expect(sanitizeFilename('../../etc/passwd')).toBe('passwd');
+        expect(sanitizeFilename('..\\..\\windows\\system32')).toBe('system32');
+        expect(sanitizeFilename('.env')).toBe('env');
+        expect(sanitizeFilename('..')).toBe('');
+    });
+    it('strips handlers and dangerous URLs in the HTML fallback', () => {
+        expect(sanitizeHtml('<img src=x onerror=alert(1)>')).not.toContain('onerror');
+        expect(sanitizeHtml('<a href="javascript:alert(1)">x</a>')).not.toContain('javascript:');
+        expect(sanitizeHtml('<script>alert(1)</script>')).not.toContain('<script');
+    });
+    it('uses the URL allowlist in validators', () => {
+        expect(secureValidators.url('javascript:alert(1)').valid).toBe(false);
+        expect(secureValidators.url('data:text/html,x').valid).toBe(false);
+        expect(secureValidators.url('https://example.com').valid).toBe(true);
+        expect(secureValidators.filename('../../etc/passwd').value).toBe('passwd');
+    });
+    it('omits the CORS origin header for disallowed origins', () => {
+        const blocked = buildCorsHeaders({ origin: 'https://evil.example' }, { allowedOrigins: 'https://good.example' });
+        expect(blocked['Access-Control-Allow-Origin']).toBeUndefined();
+        const allowed = buildCorsHeaders({ origin: 'https://good.example' }, { allowedOrigins: 'https://good.example' });
+        expect(allowed['Access-Control-Allow-Origin']).toBe('https://good.example');
+    });
+    it('blocks a zero-limit rate limiter', () => {
+        const l = new RateLimiter({ maxRequests: 0, windowMs: 1000 });
+        expect(l.check('x').allowed).toBe(false);
+        l.destroy();
+    });
+    it('does not double-call throttle', () => {
+        vi.useFakeTimers();
+        const fn = vi.fn();
+        const t = throttle(fn, 100);
+        t('a');
+        expect(fn).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(100);
+        expect(fn).toHaveBeenCalledTimes(1);
+        t('b');
+        t('c');
+        expect(fn).toHaveBeenCalledTimes(2);
+        vi.advanceTimersByTime(100);
+        expect(fn).toHaveBeenCalledTimes(3);
+        expect(fn).toHaveBeenLastCalledWith('c');
+        vi.useRealTimers();
+    });
+    it('executes the first rafThrottle call', () => {
+        vi.stubGlobal('requestAnimationFrame', (cb) => {
+            return 1;
+        });
+        const fn = vi.fn();
+        const t = rafThrottle(fn);
+        t('a');
+        expect(fn).toHaveBeenCalledTimes(1);
+        expect(fn).toHaveBeenCalledWith('a');
+        vi.unstubAllGlobals();
+    });
+    it('rejects percent-encoded path traversal', () => {
+        expect(validateFilePath('foo/%2e%2e/bar')).toBe(false);
+        expect(validateFilePath('foo/%2fbar')).toBe(false);
+        expect(validateFilePath('src/components/Button.tsx')).toBe(true);
+    });
+    it('does not put localhost in the default CSP', () => {
+        expect(getCsp()).not.toContain('localhost');
+    });
+    it('rejects dot-only repo names', () => {
+        expect(sanitizeRepoName('.')).toBeNull();
+        expect(sanitizeRepoName('..')).toBeNull();
+    });
+    it('resets stateful validation regexes', () => {
+        const re = /foo/g;
+        expect(sanitizeInput('foo', { pattern: re }).valid).toBe(true);
+        expect(sanitizeInput('foo', { pattern: re }).valid).toBe(true);
+    });
+    it('rejects invalid content lengths', () => {
+        const waf = createWaf({ maxBodySize: 100 });
+        expect(waf.checkBodySize({ 'content-length': '-1' })).toBe(false);
+        expect(waf.checkBodySize({ 'content-length': 'abc' })).toBe(false);
+        expect(waf.checkBodySize({ 'content-length': '50' })).toBe(true);
+    });
+    it('applies securityConfig custom patterns through the default firewall', () => {
+        securityConfig.setConfig({
+            customPatterns: [{ id: 'token', pattern: /secret-token/, category: 'suspicious', level: 'critical', description: 'secret token' }],
+        });
+        const r = firewall.process('secret-token');
+        securityConfig.resetConfig();
+        expect(r.safe).toBe(false);
+        expect(r.threats.some(t => t.description === 'secret token')).toBe(true);
+    });
+    it('honors the sanitize action for non-critical threats', () => {
+        securityConfig.setConfig({ threatAction: 'sanitize' });
+        const r = firewall.process('alert(1)');
+        securityConfig.resetConfig();
+        expect(r.action).toBe('sanitized');
+        expect(r.safe).toBe(true);
+    });
+    it('honors the log action through the default firewall', () => {
+        securityConfig.setConfig({ threatAction: 'log' });
+        const r = firewall.process('<script>alert(1)</script>');
+        securityConfig.resetConfig();
+        expect(r.action).toBe('log');
     });
 });

@@ -46,7 +46,10 @@ export function sanitizePath(path) {
 export function sanitizeRepoName(name) {
     if (!name || typeof name !== 'string')
         return null;
-    // GitHub repo names: alphanumeric, hyphens, underscores, dots
+    // GitHub repo names: alphanumeric, hyphens, underscores, dots.
+    // Reject dot-only names so a repo segment cannot become path traversal.
+    if (name === '.' || name === '..')
+        return null;
     if (!/^[a-zA-Z0-9_.\-]+$/.test(name))
         return null;
     if (name.length > 100)
@@ -73,8 +76,15 @@ export function sanitizeInput(input, options = {}) {
     if (input.length > maxLength) {
         return { valid: false, sanitized: null, reason: 'Exceeds max length' };
     }
-    if (pattern && !pattern.test(input)) {
-        return { valid: false, sanitized: null, reason: 'Pattern mismatch' };
+    if (pattern) {
+        // A /g or /y regex carries lastIndex between calls; reset it so the same
+        // input is not accepted or rejected based on the previous call.
+        pattern.lastIndex = 0;
+        const matches = pattern.test(input);
+        pattern.lastIndex = 0;
+        if (!matches) {
+            return { valid: false, sanitized: null, reason: 'Pattern mismatch' };
+        }
     }
     return { valid: true, sanitized: input };
 }
@@ -88,8 +98,8 @@ export function createWaf(options = {}) {
         checkBodySize(headers) {
             const length = headers['content-length'];
             if (length) {
-                const size = parseInt(length, 10);
-                return !isNaN(size) && size <= maxBodySize;
+                const size = Number(length);
+                return Number.isFinite(size) && size >= 0 && size <= maxBodySize;
             }
             return true;
         },
@@ -133,7 +143,8 @@ export function getCsp(options = {}) {
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         imgSrc: ["'self'", 'https:', 'data:'],
-        connectSrc: ["'self'", 'https://api.github.com', 'https://localhost:*'],
+        // Localhost is intentionally not in the default; add it explicitly for dev.
+        connectSrc: ["'self'", 'https://api.github.com'],
     };
     const merged = {
         scriptSrc: [...defaults.scriptSrc, ...(options.scriptSrc || [])],
@@ -162,6 +173,10 @@ const CLIENT_IP_HEADERS = [
 /**
  * Get real client IP from proxy headers.
  * Accepts Headers object or plain record of header name -> value.
+ *
+ * Trust boundary: these headers are client-controlled unless the app sits
+ * behind a proxy that overwrites them (Cloudflare sets CF-Connecting-IP).
+ * Do not use the result for authorization without that guarantee.
  */
 export function getClientIP(headers) {
     const getHeader = (name) => {

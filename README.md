@@ -5,6 +5,14 @@
 [![npm](https://img.shields.io/npm/v/@creadev.org/security)](https://www.npmjs.com/package/@creadev.org/security)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+## Docs
+
+- [Firewall](./docs/firewall.md)
+- [Sanitizers](./docs/sanitize.md)
+- [Rate limiting](./docs/rate-limit.md)
+- [CORS](./docs/cors.md)
+- [Validation](./docs/validation.md)
+
 ## Install
 
 ```bash
