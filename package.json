@@ -47,7 +47,8 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "vitest"
+    "test": "vitest",
+    "ci:local": "bash scripts/ci-local.sh"
   },
   "devDependencies": {
     "typescript": "^5.0.0",
