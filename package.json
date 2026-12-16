@@ -1,15 +1,23 @@
 {
   "name": "@creadev.org/security",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "type": "module",
   "description": "Shared security utilities - rate limiting, input sanitization, WAF, validation",
-  "keywords": ["security", "rate-limit", "waf", "sanitization", "validation"],
+  "keywords": [
+    "security",
+    "rate-limit",
+    "waf",
+    "sanitization",
+    "validation"
+  ],
   "author": "dhaupin",
   "repository": "https://github.com/dhaupin/creadev-security",
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -37,7 +45,10 @@
       "import": "./dist/cors.js"
     }
   },
-  "scripts": { "build": "tsc", "test": "vitest" },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest"
+  },
   "devDependencies": {
     "typescript": "^5.0.0",
     "vitest": "^1.6.1"
