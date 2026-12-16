@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   RateLimiter, sanitizePath, sanitizeRepoName, sanitizeUrl, sanitizeFilename, sanitizeHtml,
-  sanitizeInput, createWaf, firewall, secureValidators, securityConfig, isAreaActive,
-  createFirewall, buildCorsHeaders, throttle, rafThrottle, validateFilePath, getCsp,
+  sanitizeInput, sanitize, sanitizeText, createWaf, firewall, secureValidators, securityConfig, isAreaActive,
+  createFirewall, buildCorsHeaders, throttle, rafThrottle, validateFilePath, validateBranchName, validateRepoFullName, getCsp,
 } from '../src/index';
 
 describe('RateLimiter', () => {
@@ -391,3 +391,84 @@ describe('security regressions', () => {
     expect(r.action).toBe('log');
   });
 });
+
+describe('security hardening', () => {
+  it('rejects URL credentials', () => {
+    expect(sanitizeUrl('http://user:pass@example.com')).toBeNull();
+  });
+
+  it('preserves a space in a URL path', () => {
+    expect(sanitizeUrl('https://example.com/a b')).toBe('https://example.com/a%20b');
+  });
+
+  it('escapes Windows reserved filenames', () => {
+    expect(sanitizeFilename('CON')).toBe('_CON');
+    expect(sanitizeFilename('con.txt')).toBe('_con.txt');
+  });
+
+  it('strips CRLF from header input', () => {
+    expect(sanitize('a\r\nb', 'header')).toBe('a b');
+  });
+
+  it('strips bidi controls', () => {
+    expect(sanitizeText('a\u202Eb')).toBe('ab');
+  });
+
+  it('honors enabled false', () => {
+    const result = createFirewall({ enabled: false }).process('<script>');
+    expect(result.safe).toBe(true);
+    expect(result.firewallEnabled).toBe(false);
+  });
+
+  it('resets sticky custom patterns', () => {
+    const f = createFirewall({
+      customPatterns: [{ id: 'x', pattern: /evil/y, category: 'suspicious', level: 'high', description: 'x' }],
+    });
+    expect(f.isSafe('evil')).toBe(false);
+    expect(f.isSafe('evil')).toBe(false);
+  });
+
+  it('removes svg onload in the HTML fallback', () => {
+    expect(sanitizeHtml('<svg/onload=alert(1)>')).not.toContain('onload');
+  });
+
+  it('decodes WAF query patterns', () => {
+    expect(createWaf().checkQuery('x=%3Cscript%3E')).toMatchObject({ allowed: false });
+  });
+
+  it('WAF works when destructured', () => {
+    const { checkRequest } = createWaf();
+    expect(checkRequest({ headers: {}, url: '/?x=1' }).allowed).toBe(true);
+  });
+
+  it('adds Vary Origin to allowlisted CORS responses', () => {
+    expect(buildCorsHeaders(
+      { origin: 'https://a.example' },
+      { allowedOrigins: 'https://a.example' },
+    )).toMatchObject({ Vary: 'Origin', 'Access-Control-Allow-Origin': 'https://a.example' });
+  });
+
+  it('rejects a trailing branch slash', () => {
+    expect(validateBranchName('feature/')).toBe(false);
+  });
+
+  it('rejects drive-letter paths', () => {
+    expect(validateFilePath('C:/x')).toBe(false);
+  });
+
+  it('rejects .git repo names', () => {
+    expect(validateRepoFullName('a/b.git')).toBe(false);
+  });
+
+  it('rejects trailing-dot repo names', () => {
+    expect(sanitizeRepoName('foo.')).toBeNull();
+  });
+
+  it('locks object-src, base-uri, and form-action in the CSP', () => {
+    const csp = getCsp();
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("form-action 'self'");
+  });
+});
+

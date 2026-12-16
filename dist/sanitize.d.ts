@@ -50,19 +50,18 @@ export interface WafOptions {
 }
 /** Create WAF instance */
 export declare function createWaf(options?: WafOptions): {
-    /** Check body size */
-    checkBodySize(headers: {
+    checkBodySize: (headers: {
         "content-length"?: string;
-    }): boolean;
-    /** Check for attack patterns in query string */
-    checkQuery(query: string): {
+        "Content-Length"?: string;
+    }) => boolean;
+    checkQuery: (query: string) => {
         allowed: boolean;
         reason?: string;
     };
-    /** Full request check */
     checkRequest(req: {
         headers: {
             "content-length"?: string;
+            "Content-Length"?: string;
         };
         url?: string;
     }): {

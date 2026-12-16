@@ -109,6 +109,7 @@ export function buildCorsHeaders(
     return {
       ...defaultHeaders,
       'Access-Control-Allow-Origin': origin,
+      Vary: 'Origin',
     };
   }
   

@@ -1,5 +1,7 @@
 # @creadev.org/security docs
 
+Part of [Creadev](https://creadev.org).
+
 Shared security utilities for weisync, Threadforge, migrare, and the rest of
 the struct family. The root [README](../README.md) has install and quick start;
 these pages cover the contracts and trust boundaries.

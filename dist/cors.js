@@ -86,6 +86,7 @@ export function buildCorsHeaders(source, options = {}) {
         return {
             ...defaultHeaders,
             'Access-Control-Allow-Origin': origin,
+            Vary: 'Origin',
         };
     }
     // Origin not allowed - omit the CORS origin header entirely.

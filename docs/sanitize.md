@@ -37,3 +37,11 @@ value is rejected.
 local development. `getClientIP()` trusts proxy headers, so only use it behind
 a proxy that overwrites `CF-Connecting-IP`/`X-Forwarded-For`; otherwise the
 client controls the value.
+
+## Hardening in 0.3.4
+
+`sanitizeUrl` rejects URL credentials and preserves path spaces as `%20`;
+`sanitizeFilename` prefixes Windows reserved stems; `sanitize('header')`
+strips CRLF and `sanitizeText` drops bidi controls; `createWaf` is stateless,
+decodes queries before matching, and matches any `on*=` handler; the CSP adds
+`object-src 'none'`, `base-uri 'self'`, and `form-action 'self'`.

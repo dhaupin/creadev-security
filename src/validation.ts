@@ -49,6 +49,7 @@ const INVALID_BRANCH_PATTERNS = [
   /\.\./,           // Path traversal
   /^-/,             // Starts with dash
   /\/\//,           // Double slashes
+  /\/$/,            // Trailing slash
   /\.lock$/,        // Ends with .lock
   /\.$/,            // Ends with dot
   /@\{/,            // Git reflog syntax
@@ -83,6 +84,7 @@ const SAFE_PATH_REGEX = /^[^\x00-\x1f\x7f/\\][^\x00-\x1f\x7f\\]*$/;
 const INVALID_PATH_PATTERNS = [
   /\.\./,           // Path traversal
   /^\//,            // Absolute paths
+  /^[a-zA-Z]:/,     // Windows drive-letter paths
   /\/\//,           // Double slashes
   /%(?:2e|2f|5c|00)/i, // Percent-encoded traversal, separators, or null
   /\x00/,           // Null byte injection
@@ -147,6 +149,8 @@ export function validateRepoFullName(fullName: unknown): fullName is string {
   if (parts.length !== 2) return false;
   
   const [owner, repo] = parts;
+  if (owner.endsWith('.') || repo.endsWith('.')) return false;
+  if (owner.endsWith('.git') || repo.endsWith('.git')) return false;
   return REPO_NAME_REGEX.test(owner) && REPO_NAME_REGEX.test(repo);
 }
 
