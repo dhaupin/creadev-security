@@ -104,7 +104,11 @@ const DEFAULT_PATTERNS = [
 function detectThreats(input, patterns) {
     const threats = [];
     for (const { pattern, category, level, description } of patterns) {
+        // A /g or /y custom pattern carries lastIndex between calls; reset it so
+        // the same input is not accepted or rejected based on the previous call.
+        pattern.lastIndex = 0;
         const match = input.match(pattern);
+        pattern.lastIndex = 0;
         if (match) {
             threats.push({
                 category,
@@ -122,9 +126,12 @@ function detectThreats(input, patterns) {
 // ============================================================================
 /** Sanitize text input - remove control chars */
 export function sanitizeText(input) {
+    if (typeof input !== 'string')
+        return '';
     return input
         .normalize('NFC')
         .replace(/[\u200b-\u200d\ufeff\u00AD]/g, '')
+        .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
         .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
 }
 /** Sanitize HTML - uses DOMPurify if provided */
@@ -135,10 +142,11 @@ export function sanitizeHtml(input, dompurify, config) {
     // Fallback only: DOMPurify is required for untrusted HTML. Remove the
     // obvious vectors so a missing dependency fails closed for scripts/handlers.
     return sanitizeText(input)
-        .replace(/<\s*(script|iframe|object|embed|style|link|meta)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-        .replace(/<\s*(script|iframe|object|embed|style|link|meta)\b[^>]*\/?\s*>/gi, '')
-        .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-        .replace(/\s(href|src)\s*=\s*(?:"[^"]*(?:javascript|data|vbscript):[^"]*"|'[^']*(?:javascript|data|vbscript):[^']*'|[^\s>]+)/gi, ' $1="#"')
+        .replace(/<\s*(script|iframe|object|embed|style|link|meta|svg|math|template|base|form|input|button|textarea|select|marquee|video|audio|source|track|canvas)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+        .replace(/<\s*(script|iframe|object|embed|style|link|meta|svg|math|template|base|form|input|button|textarea|select|marquee|video|audio|source|track|canvas)\b[^>]*\/?\s*>/gi, '')
+        .replace(/[\s/]on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/\s(xlink:href|href|src|srcset|formaction|action)\s*=\s*(?:"[^"]*(?:javascript|data|vbscript):[^"]*"|'[^']*(?:javascript|data|vbscript):[^']*'|[^\s>]+)/gi, ' $1="#"')
+        .replace(/\sstyle\s*=\s*(?:"[^"]*(?:expression|javascript|url\s*\(\s*javascript):[^"]*"|'[^']*(?:expression|javascript|url\s*\(\s*javascript):[^']*'|[^\s>]+)/gi, ' style=""')
         .replace(/javascript:/gi, '');
 }
 const SAFE_URL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
@@ -161,7 +169,11 @@ export function sanitizeUrl(input) {
         return null;
     if (/^[a-z][a-z0-9+.-]*:/i.test(compact)) {
         try {
-            const url = new URL(compact);
+            const url = new URL(value);
+            // A credential in the authority turns a link into a host-spoofing
+            // vector (`http://good.example@evil.example`).
+            if (url.username || url.password)
+                return null;
             return SAFE_URL_PROTOCOLS.has(url.protocol) ? url.toString() : null;
         }
         catch {
@@ -187,7 +199,12 @@ export function sanitizeFilename(input) {
         .replace(/[^A-Za-z0-9._-]/g, '')
         .replace(/^[-.]+|[-.]+$/g, '')
         .slice(0, 255);
-    return cleaned === '.' || cleaned === '..' ? '' : cleaned;
+    if (cleaned === '.' || cleaned === '..')
+        return '';
+    // Windows refuses these stems even when an extension is present.
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(cleaned))
+        return `_${cleaned}`;
+    return cleaned;
 }
 /** Sanitize JSON string */
 export function sanitizeJson(input) {
@@ -211,6 +228,7 @@ export function sanitize(input, type, dompurify, config) {
         case 'json':
             return sanitizeJson(input);
         case 'header':
+            return sanitizeText(input).replace(/[\r\n]+/g, ' ');
         case 'text':
         default:
             return sanitizeText(input);
@@ -242,7 +260,10 @@ export function createFirewall(config = {}) {
         process(input, options) {
             const { type = 'text', maxLength = maxInputLength, area } = options ?? {};
             const startTime = Date.now();
-            const rawInput = input;
+            const rawInput = typeof input === 'string' ? input : String(input);
+            if (!enabled) {
+                return { safe: true, original: rawInput, sanitized: rawInput, threats: [], firewallEnabled: false, whitelisted: false, action: 'allowed', meta: { processedAt: startTime, inputLength: rawInput.length, outputLength: rawInput.length, truncated: false, area } };
+            }
             // Check whitelist
             // Exact match only; see the default firewall note.
             if (whitelist.some((w) => rawInput === w)) {

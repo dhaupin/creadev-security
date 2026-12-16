@@ -8,3 +8,8 @@
 | `validateSHA` / `validateShortSHA` | 40-hex / 7-40-hex |
 | `validateRepoFullName` | `owner/repo`, each segment starts alphanumeric |
 | `validateCommitMessage` | 5000 chars or fewer, no NUL/control except tab/newline |
+
+## Hardening in 0.3.4
+
+Branch names may not end in `/`; file paths may not use a Windows drive
+letter; owner/repo names may not end in `.` or `.git`.

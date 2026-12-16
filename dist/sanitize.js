@@ -54,6 +54,8 @@ export function sanitizeRepoName(name) {
         return null;
     if (name.length > 100)
         return null;
+    if (name.endsWith('.') || name.endsWith('.git'))
+        return null;
     return name;
 }
 /** Sanitize query parameter */
@@ -88,43 +90,47 @@ export function sanitizeInput(input, options = {}) {
     }
     return { valid: true, sanitized: input };
 }
-const XSS_PATTERNS = /(<script|javascript:|onerror=|onload=|eval\(|expression\(|alert\()/i;
+const XSS_PATTERNS = /(<script|javascript:|on\w+\s*=|eval\(|expression\(|alert\(|data:text\/html)/i;
 const SQL_PATTERNS = /(\bunion\b|\bselect\b|\bdrop\b|\btable\b|--|\/\*|\*\/|xp_)/i;
 /** Create WAF instance */
 export function createWaf(options = {}) {
     const { maxBodySize = 1024 * 1024, blockXss = true, blockSql = true } = options;
-    return {
-        /** Check body size */
-        checkBodySize(headers) {
-            const length = headers['content-length'];
-            if (length) {
-                const size = Number(length);
-                return Number.isFinite(size) && size >= 0 && size <= maxBodySize;
-            }
-            return true;
-        },
-        /** Check for attack patterns in query string */
-        checkQuery(query) {
-            if (!query)
-                return { allowed: true };
-            if (blockXss && XSS_PATTERNS.test(query)) {
-                return { allowed: false, reason: 'XSS pattern detected' };
-            }
-            if (blockSql && SQL_PATTERNS.test(query)) {
-                return { allowed: false, reason: 'SQL pattern detected' };
-            }
+    const checkBodySize = (headers) => {
+        const length = headers['content-length'] ?? headers['Content-Length'];
+        if (length) {
+            const size = Number(length);
+            return Number.isFinite(size) && size >= 0 && size <= maxBodySize;
+        }
+        return true;
+    };
+    const checkQuery = (query) => {
+        if (!query)
             return { allowed: true };
-        },
-        /** Full request check */
+        let decoded = query;
+        try {
+            decoded = decodeURIComponent(query.replace(/\+/g, ' '));
+        }
+        catch {
+            // Keep the raw value; the patterns still run on it.
+        }
+        if (blockXss && XSS_PATTERNS.test(decoded)) {
+            return { allowed: false, reason: 'XSS pattern detected' };
+        }
+        if (blockSql && SQL_PATTERNS.test(decoded)) {
+            return { allowed: false, reason: 'SQL pattern detected' };
+        }
+        return { allowed: true };
+    };
+    return {
+        checkBodySize,
+        checkQuery,
         checkRequest(req) {
-            // Body size check
-            if (!this.checkBodySize(req.headers)) {
+            if (!checkBodySize(req.headers)) {
                 return { allowed: false, reason: 'Request too large' };
             }
-            // Query check
             const url = req.url || '';
             const query = url.split('?')[1] || '';
-            return this.checkQuery(query);
+            return checkQuery(query);
         },
     };
 }
@@ -159,6 +165,9 @@ export function getCsp(options = {}) {
         `img-src ${merged.imgSrc.join(' ')}`,
         `connect-src ${merged.connectSrc.join(' ')}`,
         `frame-ancestors 'none'`,
+        `object-src 'none'`,
+        `base-uri 'self'`,
+        `form-action 'self'`,
     ].join('; ');
 }
 // ============================================================================

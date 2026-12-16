@@ -57,6 +57,7 @@ export function sanitizeRepoName(name: string): string | null {
   if (name === '.' || name === '..') return null;
   if (!/^[a-zA-Z0-9_.\-]+$/.test(name)) return null;
   if (name.length > 100) return null;
+  if (name.endsWith('.') || name.endsWith('.git')) return null;
   
   return name;
 }
@@ -128,53 +129,56 @@ export interface WafOptions {
   blockSql?: boolean;
 }
 
-const XSS_PATTERNS = /(<script|javascript:|onerror=|onload=|eval\(|expression\(|alert\()/i;
+const XSS_PATTERNS = /(<script|javascript:|on\w+\s*=|eval\(|expression\(|alert\(|data:text\/html)/i;
 const SQL_PATTERNS = /(\bunion\b|\bselect\b|\bdrop\b|\btable\b|--|\/\*|\*\/|xp_)/i;
 
 /** Create WAF instance */
 export function createWaf(options: WafOptions = {}) {
   const { maxBodySize = 1024 * 1024, blockXss = true, blockSql = true } = options;
   
+  const checkBodySize = (headers: { 'content-length'?: string; 'Content-Length'?: string }): boolean => {
+    const length = headers['content-length'] ?? headers['Content-Length'];
+    if (length) {
+      const size = Number(length);
+      return Number.isFinite(size) && size >= 0 && size <= maxBodySize;
+    }
+    return true;
+  };
+
+  const checkQuery = (query: string): { allowed: boolean; reason?: string } => {
+    if (!query) return { allowed: true };
+
+    let decoded = query;
+    try {
+      decoded = decodeURIComponent(query.replace(/\+/g, ' '));
+    } catch {
+      // Keep the raw value; the patterns still run on it.
+    }
+
+    if (blockXss && XSS_PATTERNS.test(decoded)) {
+      return { allowed: false, reason: 'XSS pattern detected' };
+    }
+
+    if (blockSql && SQL_PATTERNS.test(decoded)) {
+      return { allowed: false, reason: 'SQL pattern detected' };
+    }
+
+    return { allowed: true };
+  };
+
   return {
-    /** Check body size */
-    checkBodySize(headers: { 'content-length'?: string }): boolean {
-      const length = headers['content-length'];
-      if (length) {
-        const size = Number(length);
-        return Number.isFinite(size) && size >= 0 && size <= maxBodySize;
-      }
-      return true;
-    },
-    
-    /** Check for attack patterns in query string */
-    checkQuery(query: string): { allowed: boolean; reason?: string } {
-      if (!query) return { allowed: true };
-      
-      if (blockXss && XSS_PATTERNS.test(query)) {
-        return { allowed: false, reason: 'XSS pattern detected' };
-      }
-      
-      if (blockSql && SQL_PATTERNS.test(query)) {
-        return { allowed: false, reason: 'SQL pattern detected' };
-      }
-      
-      return { allowed: true };
-    },
-    
-    /** Full request check */
+    checkBodySize,
+    checkQuery,
     checkRequest(req: {
-      headers: { 'content-length'?: string };
+      headers: { 'content-length'?: string; 'Content-Length'?: string };
       url?: string;
     }): { allowed: boolean; reason?: string } {
-      // Body size check
-      if (!this.checkBodySize(req.headers)) {
+      if (!checkBodySize(req.headers)) {
         return { allowed: false, reason: 'Request too large' };
       }
-      
-      // Query check
       const url = req.url || '';
       const query = url.split('?')[1] || '';
-      return this.checkQuery(query);
+      return checkQuery(query);
     },
   };
 }
@@ -224,6 +228,9 @@ export function getCsp(options: {
     `img-src ${merged.imgSrc.join(' ')}`,
     `connect-src ${merged.connectSrc.join(' ')}`,
     `frame-ancestors 'none'`,
+    `object-src 'none'`,
+    `base-uri 'self'`,
+    `form-action 'self'`,
   ].join('; ');
 }
 
