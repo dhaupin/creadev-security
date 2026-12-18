@@ -13,40 +13,86 @@
   "author": "dhaupin",
   "repository": "https://github.com/dhaupin/creadev-security",
   "license": "MIT",
-  "main": "./dist/index.js",
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "publishConfig": {
     "access": "public"
   },
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     },
     "./rate-limit": {
-      "types": "./dist/rate-limit.d.ts",
-      "import": "./dist/rate-limit.js"
+      "import": {
+        "types": "./dist/rate-limit.d.ts",
+        "default": "./dist/rate-limit.js"
+      },
+      "require": {
+        "types": "./dist/cjs/rate-limit.d.ts",
+        "default": "./dist/cjs/rate-limit.js"
+      }
     },
     "./sanitize": {
-      "types": "./dist/sanitize.d.ts",
-      "import": "./dist/sanitize.js"
+      "import": {
+        "types": "./dist/sanitize.d.ts",
+        "default": "./dist/sanitize.js"
+      },
+      "require": {
+        "types": "./dist/cjs/sanitize.d.ts",
+        "default": "./dist/cjs/sanitize.js"
+      }
     },
     "./validation": {
-      "types": "./dist/validation.d.ts",
-      "import": "./dist/validation.js"
+      "import": {
+        "types": "./dist/validation.d.ts",
+        "default": "./dist/validation.js"
+      },
+      "require": {
+        "types": "./dist/cjs/validation.d.ts",
+        "default": "./dist/cjs/validation.js"
+      }
     },
     "./firewall": {
-      "types": "./dist/firewall.d.ts",
-      "import": "./dist/firewall.js"
+      "import": {
+        "types": "./dist/firewall.d.ts",
+        "default": "./dist/firewall.js"
+      },
+      "require": {
+        "types": "./dist/cjs/firewall.d.ts",
+        "default": "./dist/cjs/firewall.js"
+      }
     },
     "./cors": {
-      "types": "./dist/cors.d.ts",
-      "import": "./dist/cors.js"
+      "import": {
+        "types": "./dist/cors.d.ts",
+        "default": "./dist/cors.js"
+      },
+      "require": {
+        "types": "./dist/cjs/cors.d.ts",
+        "default": "./dist/cjs/cors.js"
+      }
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "npm run build:esm && npm run build:cjs",
+    "build:esm": "tsc",
+    "build:cjs": "tsc -p tsconfig.cjs.json && node scripts/write-cjs-package.mjs",
     "test": "vitest",
     "ci:local": "bash scripts/ci-local.sh"
   },

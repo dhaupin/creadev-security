@@ -22,12 +22,12 @@
  *
  * ============================================================================
  */
-export { RateLimiter, debounce, throttle, rafThrottle } from './rate-limit';
-export type { RateLimitOptions, CheckResult } from './rate-limit';
-export { sanitizePath, sanitizeRepoName, sanitizeQueryParam, sanitizeInput, createWaf, getSecurityHeaders, getCsp, getClientIP, } from './sanitize';
-export type { ValidationResult, WafOptions } from './sanitize';
-export { validateUUID, validateUUIDs, validateBranchName, safeBranchName, validateFilePath, validateFilePaths, validateSHA, validateShortSHA, validateRepoFullName, parseRepoFullName, validateCommitMessage, } from './validation';
-export { createFirewall, firewall, secureValidators, securityConfig, sanitizeText, sanitizeHtml, sanitizeUrl, sanitizeFilename, sanitizeJson, sanitize, isAreaActive, SECURITY_ACTIVE_AREAS, } from './firewall';
-export type { FirewallConfig, FirewallInstance, FirewallResult, Threat, ThreatLevel, ThreatCategory, CustomPattern, InputType, } from './firewall';
-export { buildCorsHeaders } from './cors';
-export type { CorsOptions } from './cors';
+export { RateLimiter, debounce, throttle, rafThrottle } from './rate-limit.js';
+export type { RateLimitOptions, CheckResult } from './rate-limit.js';
+export { sanitizePath, sanitizeRepoName, sanitizeQueryParam, sanitizeInput, createWaf, getSecurityHeaders, getCsp, getClientIP, } from './sanitize.js';
+export type { ValidationResult, WafOptions } from './sanitize.js';
+export { validateUUID, validateUUIDs, validateBranchName, safeBranchName, validateFilePath, validateFilePaths, validateSHA, validateShortSHA, validateRepoFullName, parseRepoFullName, validateCommitMessage, } from './validation.js';
+export { createFirewall, firewall, secureValidators, securityConfig, sanitizeText, sanitizeHtml, sanitizeUrl, sanitizeFilename, sanitizeJson, sanitize, isAreaActive, SECURITY_ACTIVE_AREAS, } from './firewall.js';
+export type { FirewallConfig, FirewallInstance, FirewallResult, Threat, ThreatLevel, ThreatCategory, CustomPattern, InputType, } from './firewall.js';
+export { buildCorsHeaders } from './cors.js';
+export type { CorsOptions } from './cors.js';

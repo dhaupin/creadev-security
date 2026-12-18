@@ -22,10 +22,10 @@
  *
  * ============================================================================
  */
-export { RateLimiter, debounce, throttle, rafThrottle } from './rate-limit';
-export { sanitizePath, sanitizeRepoName, sanitizeQueryParam, sanitizeInput, createWaf, getSecurityHeaders, getCsp, getClientIP, } from './sanitize';
-export { validateUUID, validateUUIDs, validateBranchName, safeBranchName, validateFilePath, validateFilePaths, validateSHA, validateShortSHA, validateRepoFullName, parseRepoFullName, validateCommitMessage, } from './validation';
+export { RateLimiter, debounce, throttle, rafThrottle } from './rate-limit.js';
+export { sanitizePath, sanitizeRepoName, sanitizeQueryParam, sanitizeInput, createWaf, getSecurityHeaders, getCsp, getClientIP, } from './sanitize.js';
+export { validateUUID, validateUUIDs, validateBranchName, safeBranchName, validateFilePath, validateFilePaths, validateSHA, validateShortSHA, validateRepoFullName, parseRepoFullName, validateCommitMessage, } from './validation.js';
 // Full firewall exports
-export { createFirewall, firewall, secureValidators, securityConfig, sanitizeText, sanitizeHtml, sanitizeUrl, sanitizeFilename, sanitizeJson, sanitize, isAreaActive, SECURITY_ACTIVE_AREAS, } from './firewall';
+export { createFirewall, firewall, secureValidators, securityConfig, sanitizeText, sanitizeHtml, sanitizeUrl, sanitizeFilename, sanitizeJson, sanitize, isAreaActive, SECURITY_ACTIVE_AREAS, } from './firewall.js';
 // NEW: CORS headers builder
-export { buildCorsHeaders } from './cors';
+export { buildCorsHeaders } from './cors.js';

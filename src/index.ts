@@ -23,8 +23,8 @@
  * ============================================================================
  */
 
-export { RateLimiter, debounce, throttle, rafThrottle } from './rate-limit';
-export type { RateLimitOptions, CheckResult } from './rate-limit';
+export { RateLimiter, debounce, throttle, rafThrottle } from './rate-limit.js';
+export type { RateLimitOptions, CheckResult } from './rate-limit.js';
 
 export {
   sanitizePath,
@@ -35,8 +35,8 @@ export {
   getSecurityHeaders,
   getCsp,
   getClientIP,
-} from './sanitize';
-export type { ValidationResult, WafOptions } from './sanitize';
+} from './sanitize.js';
+export type { ValidationResult, WafOptions } from './sanitize.js';
 
 export {
   validateUUID,
@@ -50,7 +50,7 @@ export {
   validateRepoFullName,
   parseRepoFullName,
   validateCommitMessage,
-} from './validation';
+} from './validation.js';
 
 // Full firewall exports
 export {
@@ -66,7 +66,7 @@ export {
   sanitize,
   isAreaActive,
   SECURITY_ACTIVE_AREAS,
-} from './firewall';
+} from './firewall.js';
 export type {
   FirewallConfig,
   FirewallInstance,
@@ -76,9 +76,9 @@ export type {
   ThreatCategory,
   CustomPattern,
   InputType,
-} from './firewall';// v0.3.1 sync
+} from './firewall.js';// v0.3.1 sync
 
 
 // NEW: CORS headers builder
-export { buildCorsHeaders } from './cors';
-export type { CorsOptions } from './cors';
+export { buildCorsHeaders } from './cors.js';
+export type { CorsOptions } from './cors.js';

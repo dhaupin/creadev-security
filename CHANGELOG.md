@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- ESM and CommonJS entrypoints resolve every relative module; the package now ships a `dist/cjs` build with matching declarations.
+- The published tarball excludes `src/`, tests, CI workflows, and repo-only config.
+
 ## [0.3.4] - 2026-12-16
 
 ### Security
