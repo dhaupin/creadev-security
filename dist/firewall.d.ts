@@ -180,9 +180,9 @@ export declare const securityConfig: {
     /** Check if firewall is enabled */
     readonly isEnabled: () => boolean;
     /** Get current log level */
-    readonly getLogLevel: () => "debug" | "info" | "warn" | "error";
+    readonly getLogLevel: () => 'debug' | 'info' | 'warn' | 'error';
     /** Get current threat action */
-    readonly getThreatAction: () => "log" | "block" | "sanitize";
+    readonly getThreatAction: () => 'log' | 'block' | 'sanitize';
     /** Get minimum threat level that triggers action */
     readonly getMinimumThreatLevel: () => ThreatLevel;
     /** Get max input length */

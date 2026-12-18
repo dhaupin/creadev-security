@@ -97,7 +97,7 @@
     "ci:local": "bash scripts/ci-local.sh"
   },
   "devDependencies": {
-    "typescript": "^5.0.0",
-    "vitest": "^1.6.1"
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

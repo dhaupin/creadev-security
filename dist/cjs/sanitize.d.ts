@@ -51,8 +51,8 @@ export interface WafOptions {
 /** Create WAF instance */
 export declare function createWaf(options?: WafOptions): {
     checkBodySize: (headers: {
-        "content-length"?: string;
-        "Content-Length"?: string;
+        'content-length'?: string;
+        'Content-Length'?: string;
     }) => boolean;
     checkQuery: (query: string) => {
         allowed: boolean;
@@ -60,8 +60,8 @@ export declare function createWaf(options?: WafOptions): {
     };
     checkRequest(req: {
         headers: {
-            "content-length"?: string;
-            "Content-Length"?: string;
+            'content-length'?: string;
+            'Content-Length'?: string;
         };
         url?: string;
     }): {
